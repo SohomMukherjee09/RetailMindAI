@@ -1,28 +1,32 @@
 # Day 01 — RetailMind: Customer Churn Prediction
 
-## Experiment: Recall-Scored Grid Search
+## Product Vision & Objective
+RetailMind AI is an end-to-end retail AI platform built incrementally. Day 1 establishes the platform's ML backbone by shipping a baseline customer-churn prediction pipeline (`notebooks/day01_churn_eda.ipynb`) to flag at-risk customers from day one.
 
-### Evaluation Metrics
+## Pipeline Summary
+- **Dataset:** `data/Telco-Customer-Churn.csv` (7,043 rows × 21 columns; target `Churn`: `No` = 5,174, `Yes` = 1,869).
+- **Cleaning:** Dropped `customerID`, converted `TotalCharges` to numeric with `errors="coerce"` (11 missing values), and mapped `Churn` (`Yes` → `1`, `No` → `0`).
+- **Split:** Stratified 80/20 train-test split (`random_state=42`, 1,409 test rows: 1,035 `0`, 374 `1`).
+- **Preprocessing:** `ColumnTransformer` with `SimpleImputer(strategy="median")` + `StandardScaler()` for numeric features, and `SimpleImputer(strategy="most_frequent")` + `OneHotEncoder(handle_unknown="ignore")` for categorical features.
+- **Baseline Model:** `LogisticRegression(max_iter=200)`.
+- **Saved Artifact:** `models/logistic_reg.joblib` (persisted with `joblib.dump`).
 
-| Metric          |          Result |
-| --------------- | --------------: |
-| Accuracy        | 0.7882 (78.82%) |
-| Churn Precision | 0.6741 (67.41%) |
-| Churn Recall    | 0.3897 (38.97%) |
-| Churn F1-score  | 0.4936 (49.36%) |
+### Baseline Evaluation Metrics
 
-### Observations
+| Metric               |          Result |
+| -------------------- | --------------: |
+| Accuracy             | 0.8055 (80.55%) |
+| Churn Precision (1)  | 0.6572 (65.72%) |
+| Churn Recall (1)     | 0.5588 (55.88%) |
+| Churn F1-score (1)   | 0.6000 (60.00%) |
+| ROC-AUC              |          0.8419 |
 
-- Accuracy improved slightly compared with the baseline of approximately 78%.
-- Churn precision increased from 0.60 to 0.6741, meaning a larger proportion of predicted churners actually churned.
-- Churn recall decreased from 0.52 to 0.3897, meaning the model missed more customers who actually churned.
-- The churn F1-score decreased from 0.56 to 0.4936, indicating a weaker precision–recall balance than the baseline.
+Confusion Matrix (`[[TN, FP], [FN, TP]]`): `[[926, 109], [165, 209]]`
 
-### Key Learning
-
-Using `GridSearchCV(scoring="recall")` selects hyperparameters based on mean recall across the cross-validation folds. It does not guarantee higher recall on the held-out test set.
-
-Accuracy alone is not sufficient for evaluating a churn prediction model. Precision, recall, F1-score, and ROC-AUC should also be considered.
+### Key Takeaways
+- Accuracy alone (80.55%) does not tell the full story on an imbalanced churn dataset (~26.5% churners).
+- Baseline churn recall is **0.5588** (209 of 374 churners caught, 165 missed) with a strong baseline **ROC-AUC of 0.8419**.
+- Subsequent days measure churn-model improvements against this Day 1 baseline.
 
 # Day 02 — RetailMind: Customer Churn Prediction
 
@@ -95,6 +99,28 @@ The Day 5 notebook evaluates the ANN and the persisted Day 4 pipeline on the sam
 For this modest-sized structured churn dataset, start with the classical champion: it is cheaper to train, easier to inspect, and has a recorded recall advantage. Use the ANN only if its same-split results improve the business-priority metric enough to justify extra training and serving complexity. Neural networks become a stronger fit when RetailMind has substantially more rows, unstructured inputs such as product images/text, or shared representations across several tasks.
 
 **Next:** Day 6 moves to CNN-based product-photo categorization.
+
+# Day 6 — CNN — Image Classification
+
+**Notebook:** `notebooks/day06_cnn_fashion_mnist.ipynb` *(Contains saved outputs)*
+
+## Overview
+
+Day 6 adds RetailMind AI's first computer vision module for automated product catalog tagging using TensorFlow/Keras:
+
+1. **Fashion-MNIST Prototype (`tf.keras.datasets.fashion_mnist`):** Validated a `Conv2D(32) -> MaxPooling2D -> Conv2D(64) -> MaxPooling2D -> Flatten -> Dense(128) -> Dropout(0.3) -> Dense(10)` CNN on 28×28 grayscale images (60,000 train / 10,000 test, 5 epochs).
+2. **Real Fashion Product Images (`data/fashion-product-images-small`):** Filtered to the top 10 `articleType` categories (400 samples/class on CPU = 4,000 images; 2,720 train / 480 val / 800 test) resized to `96x96`, built a `tf.data` pipeline with Keras augmentation (`RandomFlip`, `RandomRotation`, `RandomZoom`), and trained a 3-block CNN (`Conv2D(32/64/128) -> MaxPooling2D -> GlobalAveragePooling2D -> Dense(128) -> Dropout(0.35) -> Dense(10)`) for 6 epochs with `EarlyStopping`.
+3. **Evaluation & Persistence:** Evaluated both models with classification reports and confusion matrices, and saved the catalog classifier to `src/models/catalog_classifier_v1.keras` along with `src/models/catalog_classifier_v1_classes.json`.
+
+## Observed Results
+
+| Dataset / Model | Split / Setup | Test Accuracy | Test Loss |
+|---|---|---:|---:|
+| Fashion-MNIST Prototype | 10 classes, 28×28 grayscale, 5 epochs | **0.8952** (89.52%) | 0.2883 |
+| Fashion Product Images CNN (`catalog_classifier_v1`) | Top 10 `articleType`, 96×96 RGB, 6 epochs (CPU) | **0.4013** (40.13%) | 1.6102 |
+
+- **Per-class highlights (Catalog CNN):** `Sunglasses` (F1 **0.64**, recall **0.99**), `Watches` (F1 **0.47**), `Sports Shoes` (F1 **0.44**), `Shirts` (F1 **0.43**), and `Tshirts` (F1 **0.43**). Visually similar or fine-grained classes like `Casual Shoes` (F1 **0.05**) and `Handbags` (F1 **0.14**) motivate upgrading to transfer learning (`MobileNetV2`) in Day 7.
+
 # Day 8 — Explainable Vision
 ## RetailMind AI Increment
 
@@ -2465,3 +2491,222 @@ The module not only predicts whether reviews are positive or negative but also e
 The trained pipeline is persisted so other RetailMind components can reuse it.
 
 This classical NLP baseline also prepares RetailMind for a future upgrade to transformer-based sentiment analysis using BERT.
+
+
+---
+
+# Day 14 — Pretrained Summarization & Grounded Support LLM
+
+**Notebook:** `notebooks/day14.ipynb` *(Contains saved outputs)*
+
+## What Is Happening
+
+Day 14 expands RetailMind AI into **generative text summarization** and **grounded conversational customer support** across two parts:
+
+1. **Pretrained Review Summarization (`facebook/bart-large-cnn`):**
+   - Loads all `.parquet` files from `data/amazon_reviews/`, maps `label` (`0` → `Negative`, `1` → `Positive`), strips whitespace, drops empty reviews, and concatenates `title + ". " + content` into `review_text`.
+   - Total cleaned dataset shape: **`(1,300,000, 4)`** (**654,514** Positive, **645,486** Negative, **0** missing titles/reviews).
+   - Uses Hugging Face `pipeline("summarization", model="facebook/bart-large-cnn")` on CPU. `summarize_reviews()` takes the first `max_reviews=10` reviews, slices each to 300 characters (`" | ".join(selected)`), and generates a summary (`max_length=120`, `min_length=30`, `do_sample=False`).
+   - **Observed limitation:** Because `bart-large-cnn` is fine-tuned on single CNN/DailyMail news articles, joining 10 unrelated product reviews causes the model to copy a few sentences nearly verbatim rather than synthesizing themes across all 10 products.
+
+2. **Grounded Customer Support Bot (`gemini-3.5-flash-lite`):**
+   - Wraps the `google-genai` SDK in `LLMClient` (`model="gemini-3.5-flash-lite"`, `temperature=0.2`, `max_output_tokens=300`).
+   - Implements `RetailSupportBot`, which loads `data/product_catalog.json` into a strict system prompt (`build_support_system_prompt`) instructing the model to answer *only* from store policies and the product catalog and never invent prices, specs, or policy exceptions.
+   - Maintains a sliding `max_turns=10` conversation history (`[system_message] + last 20 messages`).
+
+## Observed Outputs
+
+- **BART Summarization Output:**
+  - **Positive Summary:** *"This CD just oozes LIFE. Vocals are jusat STUUNNING and lyrics just kil. One of the best game music soundtracks - for a game I didn't really play."*
+  - **Negative Summary:** *"DVD player crapped out after one year. Batteries died within a year .... I bought this charger in Jul 2003 and it worked OK for a while. The design is nice and convenient."*
+- **`LLMClient` Single-Turn Return Policy Check:**
+  - Confirmed RetailMind's **30-day return policy** for items in original condition with receipt/proof of purchase.
+- **`RetailSupportBot` Multi-Turn Grounded Test:**
+  1. *"Is the AeroBrew Smart Coffee Maker in stock and how much is it?"* → Confirmed in stock at **$89.99**.
+  2. *"Does it qualify for free shipping?"* → Confirmed it qualifies for free standard shipping (orders over **$50**, 3–5 business days).
+  3. *"Do you offer a 5-year warranty?"* → Correctly declined a 5-year warranty, cited the **1-year limited manufacturer warranty**, and referred to `support@retailmind.ai`.
+
+---
+
+# Day 15 — Text-to-Image Product Marketing (Stable Diffusion)
+
+**Notebook:** `notebooks/day15.ipynb` *(Contains partial output: device check only; generation cells not executed)*
+
+## What Is Happening
+
+Day 15 introduces **generative product photography** for RetailMind marketing campaigns using `diffusers`:
+
+- **Catalog & Prompt Engineering:** Loads `data/product_catalog.json` (with a 3-SKU fallback: `RM-101` AeroBrew Smart Coffee Maker, `RM-102` PulseQuiet Wireless Headphones, `RM-103` HydroTrack Insulated Water Bottle). Defines `BRAND_STYLES` (`editorial`, `lifestyle`, `minimal_studio`), `CATEGORY_SETTINGS`, `DEFAULT_NEGATIVE_PROMPT`, and `build_product_prompt()` to construct consistent brand prompts.
+- **Diffusion Pipeline:** Configures `AutoPipelineForText2Image` with `stable-diffusion-v1-5/stable-diffusion-v1-5` and `DPMSolverMultistepScheduler` (`torch.float16` + `enable_model_cpu_offload()` + `enable_attention_slicing()` on CUDA; `torch.float32` on CPU).
+- **Campaign Generation Plan:** Generates `512x512` hero images (`num_inference_steps=25`) for `RM-101` (`editorial`, `seed=101`, `guidance_scale=7.5`), `RM-102` (`minimal_studio`, `seed=202`, `guidance_scale=8.0`), and `RM-103` (`lifestyle`, `seed=303`, `guidance_scale=7.5`), saving outputs and metadata to `outputs/day15_marketing/prompt_library.json`.
+- **CFG Sweep & Reproducibility:** Sweeps `guidance_scale` across `[5.0, 7.5, 10.0]` on `RM-101` (`RM-101_cfg_comparison.png`) and verifies deterministic reproduction from `prompt_library.json`.
+
+## Observed Outputs
+
+- **Cell 0 (`torch` device check):** `Running on: cpu`
+- **Cells 1–7:** No saved outputs (the Stable Diffusion image generation cells were not executed on CPU).
+
+---
+
+# Day 16 — Image-to-Image Campaign Variations & Promo Clip
+
+**Notebook:** `notebooks/day16.ipynb` *(No saved outputs — 0/1 cells)*
+
+## What Is Happening
+
+Day 16 is a single-cell **image-to-image (img2img) campaign variation and video assembly** pipeline built on `AutoPipelineForImage2Image`:
+
+1. **Setup & Catalog Init Image:** Auto-locates `data/fashion-product*/images/*.jpg`, resizes the first catalog image to `512x512` (LANCZOS), and saves `outputs/day16_campaign/00_original_catalog.png`. Uses `steps=20` (`float16`) on CUDA or `steps=8` (`float32`) on CPU.
+2. **2D Parameter Sweep (`strength` × `guidance_scale`):** Loads `stable-diffusion-v1-5/stable-diffusion-v1-5` with `DPMSolverMultistepScheduler` and applies a luxury editorial marble-backdrop prompt across `strength = [0.35, 0.55, 0.75]` and `guidance_scale = [6.0, 8.5]` (`seed=42`, 6 total variations). Saves individual images and a `3x2` comparison grid at `outputs/day16_campaign/sweep/sweep_grid.png`.
+3. **Curation:** Filters balanced variations (`0.35 <= strength <= 0.60`) into `outputs/day16_campaign/curated/` to preserve product fidelity while applying on-brand styling.
+4. **Promo Clip Assembly:** Creates smooth transition frames between keyframes (`hold_frames=8`, `steps_between=12` using `PIL.Image.blend`) and exports `outputs/day16_campaign/promo_clip.mp4` at `12 fps` (falling back to `promo_clip.gif` if video encoding is unavailable).
+5. **Asset Manifest:** Writes `outputs/day16_campaign/campaign_manifest.json` indexing the source image, prompt, sweep grid, curated paths, and promo clip.
+
+---
+
+# Day 17 — Multimodal Catalog Search (CLIP) & Voice Reply (MMS-TTS)
+
+**Notebook:** `notebooks/day17.ipynb` *(No saved outputs — 0/2 cells)*
+
+## What Is Happening
+
+Day 17 builds a **multimodal product search and voice-response prototype** combining OpenAI CLIP and Meta MMS-TTS:
+
+1. **Multimodal Indexing (`openai/clip-vit-base-patch32`):**
+   - Loads `styles.csv` and `images/` from `data/fashion-product*/`.
+   - Encodes up to `max_items = 80` catalog products using `CLIPModel` and `CLIPProcessor`: extracts L2-normalized image features (`get_image_features`) and text features (`get_text_features` on `"{productDisplayName} - {baseColour} {subCategory}"`), then combines them via `0.7 * img_vec + 0.3 * txt_vec` and re-normalizes.
+2. **Dual-Mode Retrieval (`rank_results`, `top_k=3`):**
+   - **Text Search:** Embeds `"blue casual men shirt"` with CLIP's text encoder and ranks catalog items by cosine similarity.
+   - **Image Search:** Embeds the first indexed catalog photo (`items[0]["image_path"]`) with CLIP's image encoder and retrieves the top-3 visually/semantically similar items.
+3. **Text-to-Speech Voice Reply (`facebook/mms-tts-eng`):**
+   - Formats a spoken recommendation using the top text-search hit, synthesizes audio with `VitsModel` (`set_seed(42)`), saves `outputs/day17_voice/recommendation.wav`, and displays an inline `IPython.display.Audio` widget.
+
+---
+
+# Day 18 — Vector Knowledge Base & FAISS Indexing
+
+**Notebook:** `notebooks/day18.ipynb` *(Contains saved outputs)*
+
+## What Is Happening
+
+Day 18 constructs RetailMind AI's unified **FAISS vector knowledge base**:
+
+- **Document Ingestion:** Combines three sources into LangChain `Document` objects:
+  1. **Store Policies (`product_catalog.json`):** 5 policy documents (`shipping`, `returns`, `exchanges`, `warranty`, `cancellation`) with `source="policy"`.
+  2. **Core Products (`product_catalog.json`):** 5 appliance/electronics/lifestyle products (`RM-101` through `RM-105`) with `source="products"`.
+  3. **Fashion Catalog (`fashion-product-images-small/styles.csv`):** Each row formatted with product name, gender, category, article type, color, season, and usage with `source="fashion_styles"`.
+- **Embeddings & Persistence:** Initializes `HuggingFaceEmbeddings` (`sentence-transformers/all-MiniLM-L6-v2`, CPU, `normalize_embeddings=True`), builds `FAISS.from_documents(documents=docs, embedding=embeddings)`, saves the index to `data/faiss_retailmind_kb`, and reloads it for similarity search (`k=3`). *(Also imports and tests `RecursiveCharacterTextSplitter(chunk_size=300, chunk_overlap=50)`.)*
+
+## Observed Outputs
+
+`reloaded_db.similarity_search_with_score(q, k=3)` (L2 distance on normalized embeddings — lower is closer):
+
+| Query | Rank 1 | Rank 2 | Rank 3 |
+|---|---|---|---|
+| `"What is the return and refund policy?"` | `dist=0.8326` \| `policy` (30-day hassle-free returns) | `dist=1.4446` \| `policy` (1-year limited warranty) | `dist=1.5512` \| `fashion_styles` (Reebok Men Reeplay Perfume & Deodorant Set) |
+| `"casual blue shirt for men"` | `dist=0.4370` \| `fashion_styles` (Status Quo Men Blue T-shirt) | `dist=0.4370` \| `fashion_styles` (Status Quo Men Blue T-shirt) | `dist=0.4372` \| `fashion_styles` (Basics Men Blue Printed T-shirt) |
+| `"coffee maker with timer and dishwasher safe carafe"` | `dist=0.6902` \| `products` (AeroBrew Smart Coffee Maker, $89.99) | `dist=1.3828` \| `products` (HydroTrack Insulated Water Bottle, $34.50) | `dist=1.4098` \| `products` (CrispAir 5L Digital Air Fryer, $114.99) |
+
+---
+
+# Day 19 — Grounded RAG Pipeline with Citations
+
+**Notebook:** `notebooks/day19.ipynb` *(Contains saved outputs)*
+
+## What Is Happening
+
+Day 19 turns the Day 18 FAISS index into a **grounded Retrieval-Augmented Generation (RAG)** pipeline using LangChain Expression Language (LCEL):
+
+- Loads `data/faiss_retailmind_kb` with `all-MiniLM-L6-v2` (`k=4` retriever) and `ChatGoogleGenerativeAI` (`gemini-3.5-flash-lite`).
+- Uses `RunnableParallel({"sources": retriever, "question": RunnablePassthrough()}).assign(answer=...)` to pass formatted `[Source i]` context passages into `ChatPromptTemplate`.
+- System prompt enforces inline `[Source N]` citations, forbids inventing prices/policies/warranties, and requires an explicit fallback when context is insufficient.
+
+## Observed Outputs & Comparison with Day 18
+
+| Question | Answer Summary | Retrieval Behavior & Notes |
+|---|---|---|
+| `"What is the return policy and how long do refunds take?"` | 30-day hassle-free returns (unused, original packaging, receipt); refunds in 5 business days `[Source 1]`. | Top 3 sources are policies; `[Source 4]` pulls in an unrelated `fashion_styles` perfume set. |
+| `"Tell me about the AeroBrew Smart Coffee Maker price and care instructions."` | **$89.99**; top-rack dishwasher-safe carafe/filter basket; descale monthly with 1:1 water & white vinegar `[Source 1]`. | All 4 sources are `products` documents, with AeroBrew ranked #1. |
+| `"Do you have any casual blue shirts for men?"` | Lists `Status Quo Men Blue T-shirt` `[Source 1]` and `Status Quo Men Printed Blue T-shirt` `[Source 3]`. | Pure dense retrieval returns **T-shirts** (with duplicate entries in top-4) rather than button-down casual shirts. |
+| `"Do you sell electric cars or offer a 10-year lifetime warranty?"` | *"I don't have enough information in the RetailMind knowledge base to answer that."* | **Hallucination check passed** — refuses cleanly despite 1-year warranty appearing in `[Source 1]`. |
+
+---
+
+# Day 20 — Hybrid Retrieval, Cross-Encoder Reranking & RAGAS Evaluation
+
+**Notebook:** `notebooks/day20.ipynb` *(Contains saved outputs)*
+
+## What Is Happening
+
+Day 20 upgrades Day 19's dense-only RAG pipeline with **hybrid retrieval, cross-encoder reranking, and automated RAGAS evaluation**:
+
+1. **Hybrid Retrieval (`EnsembleRetriever`):** Combines `BM25Retriever` (`k=10`, weight `0.4`) with the FAISS vector retriever (`k=10`, weight `0.6`) over all documents in `data/faiss_retailmind_kb`.
+2. **Cross-Encoder Reranking:** Scores all `(question, doc.page_content)` pairs using `CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")` and keeps the top `4` passages (`retrieve_and_rerank`).
+3. **Generation & Evaluation:** Generates answers with `gemini-3.5-flash-lite` (`temperature=0`), evaluates `faithfulness` and `answer_relevancy` via `ragas.evaluate()`, saves results to `data/day20_ragas_evaluation.csv`, and lists available Gemini/Gemma models via `google-genai`.
+
+## Observed Outputs & Comparison with Day 19
+
+- **RAGAS Evaluation Scores (3 test questions):**
+  - **`faithfulness`:** **0.8889**
+  - **`answer_relevancy`:** **0.7989**
+- **Retrieval Quality Comparison (Day 19 Dense-Only vs. Day 20 Hybrid + Cross-Encoder):**
+  - **Return Policy Query:** Day 19's `[Source 4]` was an unrelated perfume set; Day 20 returned **4/4 relevant store policies** (returns, exchanges, cancellation, shipping).
+  - **Casual Blue Shirts Query:** Day 19 returned only T-shirts (`Status Quo Men Blue T-shirt`); Day 20 surfaced actual casual shirts — **`Peter England Men Blue Casual Shirt`** `[Source 2]` and **`Peter England Men Navy Blue Casual Shirt`** `[Source 3]` — alongside T-shirts (`s.Oliver`, `Status Quo`).
+  - **AeroBrew Query:** Correctly retrieved AeroBrew at `[Source 1]` (`$89.99`, dishwasher-safe carafe/filter basket, monthly 1:1 water/vinegar descaling).
+
+---
+
+# Day 21 — Single-Agent Tool Calling with LangChain
+
+**Notebook:** `notebooks/day21.ipynb` *(Contains saved outputs)*
+
+## What Is Happening
+
+Day 21 moves from static RAG to an **autonomous tool-calling agent** (`langchain.agents.create_agent` with `gemini-3.5-flash-lite`):
+
+- **Data Sources:** Loads all sheets from `data/online_retail_data/online_retail.xlsx` (**`1,067,371` rows × `8` columns**) and the FAISS knowledge base (`data/faiss_retailmind_kb`).
+- **Tools Defined:**
+  1. `check_order_status(invoice_number)`: Looks up an invoice, flags `C`-prefixed invoices as `CANCELLED` (otherwise `RECORDED - shipping status unavailable`), and computes total items and transaction value.
+  2. `check_inventory(product)`: Searches `StockCode` or `Description`, groups up to 5 stock codes, and reports historical units sold (excluding cancelled invoices) and average price while explicitly noting live stock-on-hand is unavailable.
+  3. `search_knowledge_base(question)`: Queries `faiss_retailmind_kb` (`k=4`) for policies and catalog info.
+
+## Observed Outputs
+
+1. **`"Check order status for invoice 536365"`** → Calls `check_order_status`. Reports invoice `536365` is recorded, **80 items**, transaction value **£278.24**, and notes shipping/delivery status is unavailable.
+2. **`"Find information about WHITE HANGING HEART T-LIGHT HOLDER"`** → Calls `check_inventory`. Returns two stock-code variants:
+   - `85123A`: **96,091** historical units sold, average price **3.07**
+   - `85123a`: **597** historical units sold, average price **6.55**
+   - Includes disclaimer that the dataset reflects historical sales, not real-time stock-on-hand.
+3. **`"What is the return policy?"`** → Calls `search_knowledge_base`. Reports the 30-day hassle-free return policy and 5-business-day refund processing.
+4. **`"Check order 536365 and also find information about the product WHITE HANGING HEART T-LIGHT HOLDER"`** → Successfully executes **multi-tool calling** (`check_order_status` + `check_inventory`) and combines both results into a structured response.
+
+---
+
+# Day 22 — Multi-Agent Orchestration with LangGraph
+
+**Notebook:** `notebooks/day22_multi_agent_langgraph.ipynb` *(Contains saved outputs)*
+
+## What Is Happening
+
+Day 22 refactors Day 21's single tool-calling agent into a **supervisor-orchestrated multi-agent graph** using `langgraph.graph.StateGraph` and `gemini-3.5-flash-lite`:
+
+- **Shared State (`RetailState`):** Tracks `user_request`, `required_agents`, `completed_agents` (accumulated via `operator.add`), `results` (merged via `operator.or_`), and `next_agent`.
+- **Specialized Agent Nodes:**
+  1. `support_agent`: Invokes `search_policy` (keyword lookup over 6 core policies: `returns`, `refunds`, `exchange`, `cancellation`, `shipping`, `damaged`) and produces a grounded policy answer.
+  2. `order_agent`: Extracts a 6-digit invoice number via regex (`\b\d{6}\b`), invokes `check_order_status` (returns up to 10 line items + cancellation flag as JSON), and summarizes historical transaction records without claiming live tracking.
+  3. `inventory_agent`: Tokenizes the query (removing stopwords), invokes `search_inventory` (exact `StockCode` or keyword match on `Description`, returning top 10 by `Quantity`), and reports historical quantities while explicitly forbidding live-stock claims.
+- **Supervisor & Routing:**
+  - `supervisor` computes `pending = [a for a in required if a not in completed]`. If empty, it routes to `"done"` (`END`); otherwise it prompts the LLM to choose one pending agent (with regex sanitization and fallback to `pending[0]`).
+  - Conditional edges route `supervisor` → `support` | `order` | `inventory` | `END`, and every specialized agent returns control to `supervisor`.
+- **End-to-End Test & Visualization:** Picks the first valid 6-digit invoice and product from the Online Retail II dataset (`sheet_name=0`), infers `required_agents` by keyword matching, runs `app.invoke(initial_state, config={"recursion_limit": 20})`, synthesizes all agent outputs into a final customer response, and prints/renders the LangGraph Mermaid diagram.
+- **Comparison with Day 21:** Day 21 relies on a single `create_agent` loop with 3 tools and FAISS-backed policy search; Day 22 introduces explicit state management, deterministic supervisor routing, and isolated specialist agents (using an in-memory policy dictionary for `search_policy` instead of FAISS).
+
+## Observed Outputs
+
+- **Dataset Loaded:** Online Retail II (`sheet_name=0`), **`(525,461, 8)`** rows/columns.
+- **Supervisor Routing Trace:** `SUPERVISOR -> SUPPORT -> SUPERVISOR -> ORDER -> SUPERVISOR -> INVENTORY -> SUPERVISOR (All tasks completed)`.
+- **Test Query (`Invoice 489434`, Product `15CM CHRISTMAS GLASS BALL 20 LIGHTS`, + Return/Refund Policy):**
+  - **Order Agent:** Retrieved historical invoice `489434` (8 distinct items, not cancelled, including `15CM CHRISTMAS GLASS BALL 20 LIGHTS` StockCode `85048`, qty `12`, price `$6.95`) while explicitly noting no live delivery tracking.
+  - **Inventory Agent:** Confirmed StockCode `85048` in historical records without claiming live warehouse stock.
+  - **Support Agent:** Provided grounded 30-day return & inspection-based refund policy.
+  - **Workflow Graph:** Rendered both PNG (`display(Image(...))`) and Mermaid flowchart (`__start__ -> supervisor <-> {support, order, inventory} -> __end__`).

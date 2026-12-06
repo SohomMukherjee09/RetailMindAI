@@ -1,7 +1,4 @@
 .venv
-.src/draftday04.ipynb
-.src/day01.ipynb
-.src/revised_day02.ipynb
 .docs
 .models/logistic_reg.joblib/
 .docs
@@ -14,7 +11,5 @@ models
 data 
 venv
 venv_new
-docs 
-notebooks
-.notebooks
-src/day05-1.ipynb
+docs
+src/models
