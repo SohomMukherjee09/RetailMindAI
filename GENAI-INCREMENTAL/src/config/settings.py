@@ -1,0 +1,1 @@
+doc_path=r"C:\Users\sohom\Workspace\RetailMindAI\GENAI-INCREMENTAL\KnowledgeBase\data"
