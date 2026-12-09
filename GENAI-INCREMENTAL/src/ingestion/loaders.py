@@ -1,14 +1,20 @@
-# from langchain_core.document_loaders import 
-from langchain_community.document_loaders import PyPDFLoader
 from pathlib import Path
-def load_data(file_path):
+from langchain_community.document_loaders import PyPDFLoader
+from config.settings import KnowledgeBase_doc_path
+
+
+def load_documents(file_path: str | Path = KnowledgeBase_doc_path):
     dir_path = Path(file_path)
+    if not dir_path.exists():
+        raise FileNotFoundError(f"KnowledgeBase directory not found: {dir_path}")
+
     docs = []
-    for file in dir_path.rglob("*.pdf"):
+
+    
+    for file in sorted(dir_path.rglob("*.pdf")):
+        
         pages = PyPDFLoader(str(file)).load()
+
         docs.extend(pages)
 
     return docs
-
-
-

@@ -1,1 +1,2 @@
-doc_path=r"C:\Users\sohom\Workspace\RetailMindAI\GENAI-INCREMENTAL\KnowledgeBase\data"
+KnowledgeBase_doc_path=r"C:\Users\sohom\Workspace\RetailMindAI\GENAI-INCREMENTAL - Copy\KnowledgeBase"
+Golden_data_path=r"C:\Users\sohom\Workspace\RetailMindAI\GENAI-INCREMENTAL - Copy\KnowledgeBase\evaluation"
